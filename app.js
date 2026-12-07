@@ -192,6 +192,10 @@ function loadBookmarksForActiveVault() {
     bookmarks = [...defaultBookmarks];
   }
 
+  if (!Array.isArray(bookmarks)) {
+    bookmarks = [...defaultBookmarks];
+  }
+
   bookmarks.forEach((b, index) => {
     if (typeof b.sortIndex !== 'number') {
       b.sortIndex = index;
@@ -217,8 +221,10 @@ function loadCategoriesForActiveVault() {
     savedCats = null;
   }
 
-  categories = savedCats ? { ...savedCats } : { ...defaultCategories };
-  if (savedCats) {
+  const validSavedCats =
+    savedCats && typeof savedCats === 'object' && !Array.isArray(savedCats) ? savedCats : null;
+  categories = validSavedCats ? { ...validSavedCats } : { ...defaultCategories };
+  if (validSavedCats) {
     Object.keys(defaultCategories).forEach(key => {
       if (!(key in categories)) {
         categories[key] = defaultCategories[key];
@@ -1041,6 +1047,10 @@ function handleDisconnectSync() {
 // Logic Events
 function saveState() {
   // Ensure explicit ordering field is updated before saving
+  if (!Array.isArray(bookmarks)) {
+    bookmarks = [...defaultBookmarks];
+  }
+
   bookmarks.forEach((b, index) => {
     b.sortIndex = index;
   });
