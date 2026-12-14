@@ -359,7 +359,7 @@ function init() {
   editCatForm.addEventListener('submit', handleEditCategorySubmit);
 
   // Close dialog on backdrop click
-  [addDialog, searchDialog, editDialog, editCatDialog, addCatDialog].forEach(dialog => {
+  [addDialog, searchDialog, editDialog, editCatDialog, addCatDialog, syncDialog].filter(Boolean).forEach(dialog => {
     dialog.addEventListener('click', (e) => {
       const rect = dialog.getBoundingClientRect();
       const isInDialog = (rect.top <= e.clientY && e.clientY <= rect.top + rect.height &&

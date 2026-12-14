@@ -578,6 +578,8 @@ dialog {
   color: #cdf7c4;
   padding: 0;
   max-width: 460px;
+  max-height: 90dvh;
+  overflow-y: auto;
   width: 90%;
   margin: auto;
   box-shadow: 
@@ -917,6 +919,10 @@ dialog#search-dialog {
   .board {
     grid-template-columns: 1fr;
   }
+  .sync-key-display-group,
+  .sync-input-row {
+    flex-wrap: wrap;
+  }
 }
 
 /* Cloud Sync UI Components */
@@ -1007,6 +1013,7 @@ dialog#search-dialog {
 .sync-key-display-group input,
 .sync-input-row input {
   flex: 1;
+  min-width: 0;
 }
 
 .sync-hint {

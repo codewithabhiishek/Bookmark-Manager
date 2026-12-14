@@ -45,9 +45,18 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
       padding: 18px 0;
       border-bottom: 1px solid var(--border);
       margin-bottom: 36px;
+    }
+
+    .landing-nav-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
     }
 
     .landing-logo {
@@ -206,7 +215,7 @@
 
     .grid-preview {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
       gap: 16px;
     }
 
@@ -246,7 +255,7 @@
     /* Features Grid */
     .features-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
       gap: 20px;
       margin-bottom: 48px;
     }
@@ -341,6 +350,25 @@
     .landing-footer a:hover {
       text-decoration: underline;
     }
+
+    @media (max-width: 600px) {
+      .landing-nav {
+        margin-bottom: 24px;
+      }
+      .hero-box {
+        padding: 28px 14px 36px;
+      }
+      .btn-main-cta,
+      .btn-sec-cta {
+        width: 100%;
+        justify-content: center;
+        font-size: 11px;
+        padding: 14px 18px;
+      }
+      .mockup-card {
+        padding: 16px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -356,7 +384,7 @@
     <a href="/" class="landing-logo">
       <span class="pixel-title" style="font-size: 20px; margin: 0;">Bookmarks</span>
     </a>
-    <div style="display: flex; gap: 12px; align-items: center;">
+    <div class="landing-nav-actions">
       <a href="https://abhiishek.is-a.dev/" target="_blank" rel="noopener noreferrer" class="btn-retro" style="text-decoration: none;">[PORTFOLIO ↗]</a>
       <a href="https://github.com/codewithabhiishek" target="_blank" rel="noreferrer" class="btn-retro" style="text-decoration: none;">[GITHUB ↗]</a>
       <a href="/app.html" class="btn-retro" style="text-decoration: none; background: var(--green); color: #0a0a0a; font-weight: 700;">[▶ LAUNCH APP]</a>
