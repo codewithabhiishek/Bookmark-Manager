@@ -140,6 +140,48 @@ export function getCategoryColor(catKey) {
 }
 
 /**
+ * Assigns unique colors from RETRO_COLOR_POOL to a list of category keys so no
+ * two categories share the same color while within pool size. When more
+ * categories exist than palette colors, chooses the least-used color starting
+ * from the key's hash index to minimize repeats.
+ */
+export function assignCategoryColors(categoryKeys) {
+  const result = {};
+  if (!Array.isArray(categoryKeys) || categoryKeys.length === 0) return result;
+
+  const poolSize = RETRO_COLOR_POOL.length;
+  const usageCounts = new Array(poolSize).fill(0);
+
+  for (const catKey of categoryKeys) {
+    let hash = 0;
+    const keyStr = typeof catKey === 'string' ? catKey : '';
+    for (let i = 0; i < keyStr.length; i++) {
+      hash = keyStr.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    const startIdx = Math.abs(hash) % poolSize;
+
+    // Pick the color with the lowest usage count (linear probe from startIdx for determinism)
+    let bestIdx = startIdx;
+    let bestCount = usageCounts[startIdx];
+    if (bestCount > 0) {
+      for (let offset = 1; offset < poolSize; offset++) {
+        const candidateIdx = (startIdx + offset) % poolSize;
+        if (usageCounts[candidateIdx] < bestCount) {
+          bestIdx = candidateIdx;
+          bestCount = usageCounts[candidateIdx];
+          if (bestCount === 0) break;
+        }
+      }
+    }
+
+    usageCounts[bestIdx]++;
+    result[catKey] = RETRO_COLOR_POOL[bestIdx];
+  }
+
+  return result;
+}
+
+/**
  * Generates an unguessable high-entropy sync key using Web Crypto API.
  */
 export function generateSecureKey(cryptoObj = (typeof crypto !== 'undefined' ? crypto : null)) {

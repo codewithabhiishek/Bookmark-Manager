@@ -6,6 +6,8 @@ import {
   formatBookmarkTitle,
   formatCategoryName,
   getCategoryColor,
+  assignCategoryColors,
+  RETRO_COLOR_POOL,
   generateSecureKey,
   validateSyncKey
 } from '../bookmarkUtils.js';
@@ -60,6 +62,50 @@ describe('Input Security & Data Formatting', () => {
 
     // Fallback on null/empty
     assert.ok(typeof getCategoryColor(null) === 'string');
+  });
+
+  it('should assign unique colors to every category within palette size', () => {
+    const keys = ['dev', 'design', 'learning', 'freelance', 'personal', 'fun', 'vibe', 'custom_1', 'custom_2', 'custom_3', 'custom_4', 'custom_5'];
+    assert.equal(keys.length, RETRO_COLOR_POOL.length);
+
+    const colorMap = assignCategoryColors(keys);
+    const assigned = keys.map(k => colorMap[k]);
+    assert.equal(new Set(assigned).size, keys.length, 'every category within pool size must have a unique color');
+  });
+
+  it('should resolve hash collisions between categories deterministically', () => {
+    // Find two keys that collide under raw getCategoryColor
+    let a = null;
+    let b = null;
+    const seen = new Map();
+    for (let i = 0; i < 50; i++) {
+      const k = `cat_${i}`;
+      const c = getCategoryColor(k);
+      if (seen.has(c)) {
+        a = seen.get(c);
+        b = k;
+        break;
+      }
+      seen.set(c, k);
+    }
+    assert.ok(a && b);
+    assert.equal(getCategoryColor(a), getCategoryColor(b));
+
+    const resolved = assignCategoryColors([a, b]);
+    assert.notEqual(resolved[a], resolved[b], 'colliding keys must receive distinct colors');
+  });
+
+  it('should distribute colors evenly when category count exceeds palette size', () => {
+    const keys = Array.from({ length: RETRO_COLOR_POOL.length + 3 }, (_, i) => `extra_${i}`);
+    const colorMap = assignCategoryColors(keys);
+    const counts = new Map();
+    for (const k of keys) {
+      counts.set(colorMap[k], (counts.get(colorMap[k]) || 0) + 1);
+    }
+    const maxCount = Math.max(...counts.values());
+    const minCount = Math.min(...counts.values());
+    assert.ok(maxCount - minCount <= 1, 'color distribution should stay balanced');
+    assert.deepEqual(assignCategoryColors([]), {});
   });
 
   it('should generate and validate secure sync keys', () => {

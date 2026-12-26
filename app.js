@@ -7,6 +7,7 @@ import {
   formatBookmarkTitle,
   formatCategoryName,
   getCategoryColor,
+  assignCategoryColors,
   generateSecureKey,
   validateSyncKey,
   getGlyphForDomain,
@@ -488,11 +489,12 @@ function renderCategoryCards() {
   categoriesBoard.innerHTML = '';
   
   const categoryKeys = Object.keys(categories);
+  const categoryColorMap = assignCategoryColors(categoryKeys);
   
   categoryKeys.forEach(catKey => {
     const catName = categories[catKey];
     const catBookmarks = bookmarks.filter(b => b.category === catKey).sort((a, b) => a.sortIndex - b.sortIndex);
-    const cardColor = getCategoryColor(catKey);
+    const cardColor = categoryColorMap[catKey] || getCategoryColor(catKey);
     
     const card = document.createElement('div');
     card.className = 'card';
