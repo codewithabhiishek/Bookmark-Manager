@@ -125,3 +125,60 @@ export function createScopedVaultStorage(syncKey = '') {
     },
   };
 }
+
+/**
+ * Loads bookmarks for the active vault without resurrecting deleted items
+ * or mutating default seed objects.
+ */
+export function loadVaultBookmarks({ raw = null, legacyRaw = null, hasSyncKey = false, defaults = [] }) {
+  const cloneDefaults = () => defaults.map((b, i) => ({ ...b, sortIndex: typeof b.sortIndex === 'number' ? b.sortIndex : i }));
+  let parsed = null;
+
+  try {
+    if (raw !== null && raw !== undefined) {
+      parsed = JSON.parse(raw);
+    } else if (!hasSyncKey) {
+      parsed = legacyRaw ? JSON.parse(legacyRaw) : cloneDefaults();
+    } else {
+      parsed = [];
+    }
+  } catch {
+    parsed = hasSyncKey ? [] : cloneDefaults();
+  }
+
+  if (!Array.isArray(parsed)) {
+    parsed = hasSyncKey ? [] : cloneDefaults();
+  }
+
+  const normalized = parsed
+    .filter(b => b && typeof b === 'object')
+    .map((b, index) => ({
+      ...b,
+      sortIndex: typeof b.sortIndex === 'number' ? b.sortIndex : index,
+    }));
+
+  normalized.sort((a, b) => a.sortIndex - b.sortIndex);
+  return normalized;
+}
+
+/**
+ * Loads categories for the active vault without resurrecting deleted default categories.
+ */
+export function loadVaultCategories({ raw = null, legacyRaw = null, hasSyncKey = false, defaults = {} }) {
+  let savedCats = null;
+
+  try {
+    if (raw !== null && raw !== undefined) {
+      savedCats = JSON.parse(raw);
+    } else if (!hasSyncKey && legacyRaw) {
+      savedCats = JSON.parse(legacyRaw);
+    }
+  } catch {
+    savedCats = null;
+  }
+
+  const isValidObject =
+    savedCats && typeof savedCats === 'object' && !Array.isArray(savedCats) && Object.keys(savedCats).length > 0;
+
+  return isValidObject ? { ...savedCats } : { ...defaults };
+}

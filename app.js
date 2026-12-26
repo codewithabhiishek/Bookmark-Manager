@@ -14,6 +14,8 @@ import {
   getScopedStorageKey,
   extractSyncKeyFromUrl,
   debounce,
+  loadVaultBookmarks,
+  loadVaultCategories,
   haptics
 } from './bookmarkUtils.js';
 
@@ -184,64 +186,51 @@ if (syncKey) {
 }
 
 // 2. Scoped bookmark loader
-let bookmarks = defaultBookmarks;
+let bookmarks = defaultBookmarks.map(b => ({ ...b }));
 function loadBookmarksForActiveVault() {
   const scopedKey = getScopedStorageKey('bookmarks', syncKey);
+  let raw = null;
+  let legacyRaw = null;
   try {
-    const raw = localStorage.getItem(scopedKey);
-    if (raw) {
-      bookmarks = JSON.parse(raw);
-    } else if (!syncKey) {
-      // Migration: import legacy v4 bookmarks for existing local users
-      const legacy = localStorage.getItem('zenmark_bookmarks_v4');
-      bookmarks = legacy ? JSON.parse(legacy) : [...defaultBookmarks];
-    } else {
-      // New un-synced cloud vault: initialize cleanly without mixing previous user's bookmarks
-      bookmarks = [];
+    raw = localStorage.getItem(scopedKey);
+    if (raw === null && !syncKey) {
+      legacyRaw = localStorage.getItem('zenmark_bookmarks_v4');
     }
   } catch {
-    bookmarks = [...defaultBookmarks];
+    raw = null;
+    legacyRaw = null;
   }
 
-  if (!Array.isArray(bookmarks)) {
-    bookmarks = [...defaultBookmarks];
-  }
-
-  bookmarks.forEach((b, index) => {
-    if (typeof b.sortIndex !== 'number') {
-      b.sortIndex = index;
-    }
+  bookmarks = loadVaultBookmarks({
+    raw,
+    legacyRaw,
+    hasSyncKey: Boolean(syncKey),
+    defaults: defaultBookmarks,
   });
-  bookmarks.sort((a, b) => a.sortIndex - b.sortIndex);
 }
 
 // 3. Scoped category loader
 let categories = { ...defaultCategories };
 function loadCategoriesForActiveVault() {
   const scopedKey = getScopedStorageKey('categories', syncKey);
-  let savedCats = null;
+  let raw = null;
+  let legacyRaw = null;
   try {
-    const raw = localStorage.getItem(scopedKey);
-    if (raw) {
-      savedCats = JSON.parse(raw);
-    } else if (!syncKey) {
-      const legacyCats = localStorage.getItem('zenmark_categories_v4');
-      if (legacyCats) savedCats = JSON.parse(legacyCats);
+    raw = localStorage.getItem(scopedKey);
+    if (raw === null && !syncKey) {
+      legacyRaw = localStorage.getItem('zenmark_categories_v4');
     }
   } catch {
-    savedCats = null;
+    raw = null;
+    legacyRaw = null;
   }
 
-  const validSavedCats =
-    savedCats && typeof savedCats === 'object' && !Array.isArray(savedCats) ? savedCats : null;
-  categories = validSavedCats ? { ...validSavedCats } : { ...defaultCategories };
-  if (validSavedCats) {
-    Object.keys(defaultCategories).forEach(key => {
-      if (!(key in categories)) {
-        categories[key] = defaultCategories[key];
-      }
-    });
-  }
+  categories = loadVaultCategories({
+    raw,
+    legacyRaw,
+    hasSyncKey: Boolean(syncKey),
+    defaults: defaultCategories,
+  });
 }
 
 loadBookmarksForActiveVault();

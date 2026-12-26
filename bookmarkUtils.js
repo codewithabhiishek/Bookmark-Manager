@@ -275,6 +275,8 @@ export {
   extractSyncKeyFromUrl,
   debounce,
   createScopedVaultStorage,
+  loadVaultBookmarks,
+  loadVaultCategories,
 } from './storageService.js';
 
 export { haptics, hapticPatterns, isHapticsSupported, triggerHaptic } from './haptics.js';
