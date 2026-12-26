@@ -150,6 +150,7 @@ export function removeKnownVault(key) {
 
 // 1. Detect sync key: query params take priority (?syncKey=... or ?key=...)
 let syncKey = '';
+let syncRequestId = 0;
 try {
   const urlSyncKey = extractSyncKeyFromUrl(window.location.search);
   if (urlSyncKey) {
@@ -162,10 +163,20 @@ try {
     cleanUrl.searchParams.delete('key');
     window.history.replaceState({}, document.title, cleanUrl.toString());
   } else {
-    syncKey = localStorage.getItem('zenmark_sync_key') || '';
+    const storedKey = (localStorage.getItem('zenmark_sync_key') || '').trim();
+    if (storedKey && validateSyncKey(storedKey)) {
+      syncKey = storedKey;
+    } else if (storedKey) {
+      localStorage.removeItem('zenmark_sync_key');
+    }
   }
 } catch {
-  syncKey = localStorage.getItem('zenmark_sync_key') || '';
+  try {
+    const storedKey = (localStorage.getItem('zenmark_sync_key') || '').trim();
+    syncKey = storedKey && validateSyncKey(storedKey) ? storedKey : '';
+  } catch {
+    syncKey = '';
+  }
 }
 
 if (syncKey) {
@@ -918,7 +929,7 @@ function updateSyncUI() {
           if (targetKey) {
             removeKnownVault(targetKey);
             if (targetKey === syncKey) {
-              handleDisconnectSync();
+              handleDisconnectSync({ skipFlush: true });
             } else {
               updateSyncUI();
             }
@@ -936,9 +947,14 @@ function updateSyncUI() {
 
 async function switchVault(targetKey) {
   if (targetKey === syncKey) return;
+  if (targetKey && !validateSyncKey(targetKey)) {
+    showToast('❌ Invalid vault key.', 2500);
+    return;
+  }
   playSound('click');
   haptics.sync();
   debouncedSyncToCloud.flush();
+  syncRequestId++;
 
   syncKey = targetKey;
   if (syncKey) {
@@ -964,6 +980,7 @@ async function switchVault(targetKey) {
 async function handleGenerateNewSyncKey() {
   playSound('success');
   debouncedSyncToCloud.flush();
+  syncRequestId++;
 
   const newKey = generateSecureKey();
   syncKey = newKey;
@@ -971,19 +988,25 @@ async function handleGenerateNewSyncKey() {
   registerKnownVault(syncKey);
 
   // Seed new vault's scoped storage with current bookmarks
-  const scopedBKey = getScopedStorageKey('bookmarks', syncKey);
-  const scopedCKey = getScopedStorageKey('categories', syncKey);
-  localStorage.setItem(scopedBKey, JSON.stringify(bookmarks));
-  localStorage.setItem(scopedCKey, JSON.stringify(categories));
+  const snapshot = createVaultSnapshot(newKey, bookmarks, categories);
+  const scopedBKey = getScopedStorageKey('bookmarks', newKey);
+  const scopedCKey = getScopedStorageKey('categories', newKey);
+  localStorage.setItem(scopedBKey, JSON.stringify(snapshot.bookmarks));
+  localStorage.setItem(scopedCKey, JSON.stringify(snapshot.categories));
 
   updateSyncUI();
   
   showToast('⚡ Initializing your private cloud vault...', 2500);
-  await syncToCloud();
+  const syncOk = await syncToCloud(snapshot);
   
   try {
     await navigator.clipboard.writeText(newKey);
-    showToast('🔑 New Sync Key created & copied to clipboard!', 4000);
+    showToast(
+      syncOk
+        ? '🔑 New Sync Key created & copied to clipboard!'
+        : '🔑 Key copied! Saved locally (cloud sync retry pending).',
+      4000
+    );
   } catch {
     showToast('🔑 New Sync Key created: ' + newKey, 4000);
   }
@@ -1002,6 +1025,7 @@ async function handleConnectSyncKey() {
   
   playSound('click');
   debouncedSyncToCloud.flush();
+  syncRequestId++;
 
   syncKey = enteredKey;
   localStorage.setItem('zenmark_sync_key', syncKey);
@@ -1015,8 +1039,18 @@ async function handleConnectSyncKey() {
   renderAll();
   
   showToast('🔄 Connecting and syncing bookmarks from cloud...', 2500);
-  await syncFromCloud();
-  showToast('✅ Cloud Sync Connected Successfully!', 3000);
+  const result = await syncFromCloud();
+  if (syncKey !== enteredKey) return;
+  if (result.ok) {
+    showToast(
+      result.empty
+        ? '✅ Connected! This vault is ready for your links.'
+        : '✅ Cloud Sync Connected Successfully!',
+      3000
+    );
+  } else {
+    showToast('⚠️ Could not reach cloud vault. Using local cache.', 3500);
+  }
 }
 
 async function handleCopySyncKey() {
@@ -1030,9 +1064,14 @@ async function handleCopySyncKey() {
   }
 }
 
-function handleDisconnectSync() {
+function handleDisconnectSync({ skipFlush = false } = {}) {
   playSound('click');
-  debouncedSyncToCloud.flush();
+  if (skipFlush) {
+    debouncedSyncToCloud.cancel();
+  } else {
+    debouncedSyncToCloud.flush();
+  }
+  syncRequestId++;
 
   syncKey = '';
   localStorage.removeItem('zenmark_sync_key');
@@ -1042,6 +1081,14 @@ function handleDisconnectSync() {
   updateSyncUI();
   renderAll();
   showToast('🔒 Cloud sync disconnected. Using Local-Only mode.', 3000);
+}
+
+function createVaultSnapshot(key, currentBookmarks, currentCategories) {
+  return {
+    key,
+    bookmarks: JSON.parse(JSON.stringify(Array.isArray(currentBookmarks) ? currentBookmarks : [])),
+    categories: JSON.parse(JSON.stringify(currentCategories && typeof currentCategories === 'object' ? currentCategories : {}))
+  };
 }
 
 // Logic Events
@@ -1063,61 +1110,72 @@ function saveState() {
   
   if (syncKey) {
     updateSyncStatusIndicator('syncing');
-    debouncedSyncToCloud();
+    debouncedSyncToCloud(createVaultSnapshot(syncKey, bookmarks, categories));
   }
 }
 
-async function syncToCloud() {
-  if (!syncKey) {
-    updateSyncStatusIndicator('local');
-    return;
+async function syncToCloud(snapshot = null) {
+  const targetKey = snapshot ? snapshot.key : syncKey;
+  if (!targetKey || !validateSyncKey(targetKey)) {
+    if (!syncKey) updateSyncStatusIndicator('local');
+    return false;
   }
   try {
-    updateSyncStatusIndicator('syncing');
-    const payload = { bookmarks, categories };
+    if (syncKey === targetKey) updateSyncStatusIndicator('syncing');
+    const payload = snapshot
+      ? { bookmarks: snapshot.bookmarks, categories: snapshot.categories }
+      : { bookmarks, categories };
     const res = await fetch('/api/bookmarks', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-sync-key': syncKey
+        'x-sync-key': targetKey
       },
       body: JSON.stringify(payload)
     });
     if (res.ok) {
-      updateSyncStatusIndicator('synced');
+      if (syncKey === targetKey) updateSyncStatusIndicator('synced');
+      return true;
     } else {
       console.warn('[Sync] Failed to sync data to cloud database.');
-      updateSyncStatusIndicator('error');
+      if (syncKey === targetKey) updateSyncStatusIndicator('error');
+      return false;
     }
   } catch (err) {
     console.error('[Sync] Error syncing to cloud:', err);
-    updateSyncStatusIndicator('error');
+    if (syncKey === targetKey) updateSyncStatusIndicator('error');
+    return false;
   }
 }
 
 const debouncedSyncToCloud = debounce(syncToCloud, 600);
 
 async function syncFromCloud() {
-  if (!syncKey) {
+  const requestKey = syncKey;
+  const requestId = ++syncRequestId;
+  if (!requestKey || !validateSyncKey(requestKey)) {
     updateSyncUI();
-    return;
+    return { ok: false, status: 0 };
   }
+  const isStale = () => syncKey !== requestKey || syncRequestId !== requestId;
   try {
     updateSyncStatusIndicator('syncing');
     const res = await fetch('/api/bookmarks', {
       headers: {
-        'x-sync-key': syncKey
+        'x-sync-key': requestKey
       }
     });
+    if (isStale()) return { ok: false, stale: true };
     if (res.ok) {
       const data = await res.json();
+      if (isStale()) return { ok: false, stale: true };
       
       if (data && data.bookmarks && data.categories) {
         const validation = validateSyncPayload(data);
         if (!validation.valid) {
           console.warn('[Sync] Received invalid data schema from cloud:', validation.error);
           updateSyncStatusIndicator('error');
-          return;
+          return { ok: false, status: res.status };
         }
 
         let newBookmarks = (data.bookmarks || [])
@@ -1144,42 +1202,51 @@ async function syncFromCloud() {
 
         if (currentBookmarksStr === newBookmarksStr && currentCategoriesStr === newCategoriesStr) {
           updateSyncStatusIndicator('synced');
-          return;
+          return { ok: true, empty: false };
         }
 
         bookmarks = newBookmarks;
         categories = cleanCategories;
         
-        const scopedBKey = getScopedStorageKey('bookmarks', syncKey);
-        const scopedCKey = getScopedStorageKey('categories', syncKey);
+        const scopedBKey = getScopedStorageKey('bookmarks', requestKey);
+        const scopedCKey = getScopedStorageKey('categories', requestKey);
         localStorage.setItem(scopedBKey, JSON.stringify(bookmarks));
         localStorage.setItem(scopedCKey, JSON.stringify(categories));
 
         renderAll();
         updateSyncStatusIndicator('synced');
         console.log('[Sync] Successfully synchronized data from cloud database.');
+        return { ok: true, empty: false };
       } else {
         // Cloud is empty for this key.
         // If this specific vault has scoped local bookmarks, upload them to initialize cloud:
-        const scopedBKey = getScopedStorageKey('bookmarks', syncKey);
+        const scopedBKey = getScopedStorageKey('bookmarks', requestKey);
         const hasScopedLocal = localStorage.getItem(scopedBKey) !== null;
         if (hasScopedLocal && bookmarks.length > 0) {
           console.log('[Sync] Initializing new cloud vault with your bookmarks...');
-          await syncToCloud();
+          const ok = await syncToCloud(createVaultSnapshot(requestKey, bookmarks, categories));
+          return { ok, empty: false };
         } else {
           console.log('[Sync] Cloud vault is empty and clean for this key.');
           updateSyncStatusIndicator('synced');
+          return { ok: true, empty: true };
         }
       }
     } else if (res.status === 401 || res.status === 400) {
       console.warn('[Sync] Unauthorized or invalid sync key.');
       updateSyncStatusIndicator('error');
+      return { ok: false, status: res.status };
     }
-  } catch (err) {
-    console.error('[Sync] Error syncing from cloud:', err);
     updateSyncStatusIndicator('error');
+    return { ok: false, status: res.status };
+  } catch (err) {
+    if (!isStale()) {
+      console.error('[Sync] Error syncing from cloud:', err);
+      updateSyncStatusIndicator('error');
+    }
+    return { ok: false, status: 0 };
   } finally {
-    updateSyncUI();
+    if (!isStale()) updateSyncUI();
   }
 }
 
@@ -1600,7 +1667,7 @@ function updateSearchSelection(items) {
 }
 
 function handleGlobalKeydown(e) {
-  const activeTag = document.activeElement.tagName.toLowerCase();
+  const activeTag = document.activeElement?.tagName?.toLowerCase();
   if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') {
     return; // Skip hotkeys when editing text inputs
   }

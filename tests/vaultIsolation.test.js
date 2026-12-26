@@ -117,4 +117,35 @@ describe('Multi-User Vault Isolation & Scoped Storage', () => {
     assert.ok(!serializedA.includes('Personal Blog'));
     assert.ok(!serializedB.includes('Work Tool'));
   });
+
+  it('should preserve captured vault snapshot when flushing after active vault switch', () => {
+    const sent = [];
+    let activeKey = 'zen-aaaa-1111-2222';
+    const debouncedSync = debounce((snapshot) => {
+      sent.push({ targetKey: snapshot.key, titles: snapshot.bookmarks.map(b => b.title), activeKeyAtSend: activeKey });
+    }, 100);
+
+    const snapshotA = { key: 'zen-aaaa-1111-2222', bookmarks: [{ title: 'Alpha Link' }] };
+    debouncedSync(snapshotA);
+
+    // Simulate switching to Vault B before flush completes
+    activeKey = 'zen-bbbb-3333-4444';
+    debouncedSync.flush();
+
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].targetKey, 'zen-aaaa-1111-2222');
+    assert.deepEqual(sent[0].titles, ['Alpha Link']);
+    assert.equal(sent[0].activeKeyAtSend, 'zen-bbbb-3333-4444');
+  });
+
+  it('should drop pending sync on cancel when active vault is deleted', () => {
+    const sent = [];
+    const debouncedSync = debounce((snapshot) => sent.push(snapshot), 100);
+
+    debouncedSync({ key: 'zen-del0-1111-2222', bookmarks: [{ title: 'Deleted Link' }] });
+    debouncedSync.cancel();
+    debouncedSync.flush();
+
+    assert.equal(sent.length, 0);
+  });
 });
