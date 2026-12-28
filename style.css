@@ -23,17 +23,16 @@ body {
   padding: 30px 16px 60px;
   min-height: 100vh;
   position: relative;
-  overflow-x: hidden;
+  overflow-x: clip;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   /* Retro scanline pattern overlay */
   background-image:
     repeating-linear-gradient(0deg, rgba(57, 255, 20, 0.02) 0px, rgba(57, 255, 20, 0.02) 1px, transparent 1px, transparent 3px);
-  animation: crt-flicker 0.15s infinite;
 }
 
-@keyframes crt-flicker {
-  0% { opacity: 0.985; }
-  50% { opacity: 1; }
-  100% { opacity: 0.99; }
+button, a {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body.is-syncing {
@@ -1171,6 +1170,18 @@ dialog#search-dialog {
   background: rgba(0, 255, 65, 0.12);
   border: 1px solid var(--green);
   border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .marquee span {
+    padding-left: 12px;
+    animation: none;
+  }
 }
 
 
